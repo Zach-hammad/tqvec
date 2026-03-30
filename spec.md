@@ -72,8 +72,8 @@ turboquant/
 nalgebra = "0.33"
 rand = "0.9"
 rand_chacha = "0.9"
-parking_lot = "0.12"        # RwLock for concurrent read access during search
-rayon = "1"                 # parallel insert
+rayon = "1"                 # parallel insert (v0.2)
+# parking_lot = "0.12"     # v0.2: RwLock for concurrent insert+search
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
@@ -136,6 +136,7 @@ index.insert(43, &vector2);
 
 // Search (returns top-k by similarity, most similar first)
 let results = index.search(&query, 10);  // → Vec<SearchResult<u64>>
+// results[0].key = 42, results[0].distance = 0.05
 
 // Optional: serde serialization
 #[cfg(feature = "serde")]
@@ -148,6 +149,12 @@ let bytes = bincode::serialize(&index).unwrap();
 pub enum Distance {
     Cosine,         // 1 - cos(a, b), normalized internally
     L2,             // ||a - b||², ADC directly
+}
+
+/// A single search result.
+pub struct SearchResult<K> {
+    pub key: K,
+    pub distance: f32,
 }
 ```
 
@@ -172,7 +179,7 @@ struct HnswNode {
     max_layer: usize,
 }
 
-/// The HNSW graph.
+/// The HNSW graph (internal, not exposed to users).
 pub struct HnswGraph {
     nodes: Vec<HnswNode>,
     entry_point: Option<u32>,
@@ -182,6 +189,15 @@ pub struct HnswGraph {
     ef_construction: usize,
     ml: f64,                 // level generation factor: 1/ln(m)
 }
+
+/// The user-facing index combining HNSW + quantizer + key mapping.
+pub struct TurboIndex<K: Hash + Eq + Clone + Send + Sync> {
+    graph: HnswGraph,
+    codebook: TurboQuantCodebook,
+    config: TurboIndexConfig,
+    key_to_id: HashMap<K, u32>,    // user key → internal node ID
+    id_to_key: Vec<K>,              // internal node ID → user key (for search results)
+}
 ```
 
 ### Key Operations
@@ -189,9 +205,16 @@ pub struct HnswGraph {
 **Insert (Algorithm 1 from Malkov & Yashunin):**
 1. Quantize vector with TurboQuantCodebook
 2. Assign random layer level: `floor(-ln(uniform()) * ml)`
-3. Greedy search from entry point down to the node's layer
-4. At each layer from the node's layer to 0: find ef_construction nearest neighbors,
-   select M best via simple heuristic, add bidirectional edges
+3. Greedy descent from entry point to the node's assigned layer (ef=1, beam width 1)
+4. At each layer from the node's layer down to 0: beam search with ef_construction candidates,
+   select M best (M_max0 at layer 0), add bidirectional edges. When adding a bidirectional
+   edge to an existing node causes it to exceed M_max (or M_max0 at layer 0), prune its
+   neighbor list by keeping the M_max closest.
+
+**Insert uses ADC distances** (precompute table from the new uncompressed vector, compute ADC
+against existing quantized vectors). This is consistent with search and fast. The tradeoff:
+graph construction quality is slightly lower than exact-distance construction, but avoids the
+cost of reconstructing every neighbor during insert. Acceptable for the compression use case.
 
 **Search (Algorithm 5):**
 1. Precompute ADC distance table for query (ONCE)
