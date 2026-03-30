@@ -432,16 +432,28 @@ Extract from repotoire's `src/quantize/turbo_quant.rs`. Key changes:
 - Support arbitrary bit-widths via `config.bits`
 - Feature-gate serde: `#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]`
 - Keep: TurboQuantConfig, TurboQuantCodebook, QuantizedVector, DistanceTable
-- Keep: pack_4bit, unpack_4bit (rename to pack/unpack with bits parameter if needed)
+- Keep: pack_4bit, unpack_4bit (v0.1 uses 4-bit packing only. 2-bit and 8-bit packing deferred — store unpacked u8 indices for non-4-bit widths, accept memory overhead. 3-bit doesn't align to bytes so also uses unpacked u8.)
 - Keep: quantize_scalar, build_distance_table, adc_distance
 - Keep: all tests
 - Drop: knn_search, knn_search_rerank (replaced by TurboIndex)
 
-The file is ~250 lines. Use the repotoire code as the starting point — all algorithms verified.
+The file is ~250 lines. The source to extract from is at:
+`/home/zach/personal/repotoire/repotoire/repotoire-cli/src/quantize/turbo_quant.rs`
 
 - [ ] **Step 1: Write the full quantize.rs**
 
-(The implementer should read repotoire's turbo_quant.rs and adapt. The core algorithm is identical.)
+Read `/home/zach/personal/repotoire/repotoire/repotoire-cli/src/quantize/turbo_quant.rs` and extract into `src/quantize.rs` with these changes:
+
+1. Replace `lloyd_max_codebook_4bit(d)` call with `crate::codebook::lloyd_max_codebook(d, b)` (multi-bitwidth)
+2. Change serde derives to `#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]`
+3. Remove `knn_search` and `knn_search_rerank` methods (replaced by TurboIndex)
+4. Remove `uniform_codebook_4bit` (was only for benchmarking)
+5. Keep: TurboQuantConfig, TurboQuantCodebook, QuantizedVector, DistanceTable
+6. Keep: pack_4bit, unpack_4bit, quantize_scalar (all pub)
+7. Keep: new(), quantize(), reconstruct(), build_distance_table(), adc_distance() (all pub)
+8. Keep: all unit tests (pack/unpack, codebook, rotation, cosine, norm, ADC)
+9. Add `use crate::codebook::lloyd_max_codebook;` at the top
+10. The `TurboQuantConfig.bits` field is used by `new()` to select the right codebook
 
 - [ ] **Step 2: Run tests**
 
@@ -626,9 +638,11 @@ impl HnswGraph {
 
 ```rust
     /// Insert a pre-quantized vector into the graph.
+    /// `original` is the uncompressed vector for higher-quality ADC table construction.
     pub fn insert(
         &mut self,
         vector: QuantizedVector,
+        original: &[f64],
         codebook: &TurboQuantCodebook,
         rng: &mut impl rand::Rng,
     ) -> u32 {
@@ -652,10 +666,8 @@ impl HnswGraph {
             }
         };
 
-        // Build ADC table from the new vector (uncompressed during insert)
-        // Note: we use the quantized version for ADC table since original is gone
-        let reconstructed = codebook.reconstruct(&self.nodes[node_id as usize].vector);
-        let table = codebook.build_distance_table(&reconstructed);
+        // Build ADC table from the original uncompressed vector (higher quality)
+        let table = codebook.build_distance_table(original);
 
         // Phase 1: Greedy descent from entry point through upper layers
         let mut current = entry;
@@ -782,7 +794,7 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(123);
         let v = random_vec(&mut rng, 32);
         let qv = cb.quantize(&v);
-        graph.insert(qv, &cb, &mut rng);
+        graph.insert(qv, &v, &cb, &mut rng);
 
         let results = graph.search(&v, &cb, 1, 100);
         assert_eq!(results.len(), 1);
@@ -906,7 +918,7 @@ impl<K: Hash + Eq + Clone + Send + Sync> TurboIndex<K> {
     /// Insert a vector with a user key.
     pub fn insert(&mut self, key: K, vector: &[f64]) {
         let qv = self.codebook.quantize(vector);
-        let node_id = self.graph.insert(qv, &self.codebook, &mut self.rng);
+        let node_id = self.graph.insert(qv, vector, &self.codebook, &mut self.rng);
         self.key_to_id.insert(key.clone(), node_id);
         self.id_to_key.push(key);
     }
