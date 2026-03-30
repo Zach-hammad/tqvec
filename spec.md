@@ -1,4 +1,4 @@
-# turboquant — Near-Optimal Vector Quantization + HNSW Search for Rust
+# tqvec — Near-Optimal Vector Quantization + HNSW Search for Rust
 
 ## Overview
 
@@ -23,7 +23,7 @@ Zero external HNSW dependencies — our own implementation for full ADC integrat
 
 1. Extract TurboQuant quantizer from repotoire into a standalone crate
 2. Implement HNSW from scratch with native ADC distance support
-3. Publish to crates.io as `turboquant`
+3. Publish to crates.io as `tqvec`
 4. Include benchmarks comparing recall@k vs brute force at various bit-widths
 
 ## Non-Goals
@@ -49,7 +49,7 @@ distance computations during traversal.
 ### Crate Structure
 
 ```
-turboquant/
+tqvec/
   Cargo.toml
   src/
     lib.rs              — re-exports, top-level docs
@@ -72,8 +72,9 @@ turboquant/
 nalgebra = "0.33"
 rand = "0.9"
 rand_chacha = "0.9"
-rayon = "1"                 # parallel insert (v0.2)
-# parking_lot = "0.12"     # v0.2: RwLock for concurrent insert+search
+# v0.2 additions:
+# rayon = "1"              # parallel insert
+# parking_lot = "0.12"    # concurrent insert+search
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
@@ -95,7 +96,7 @@ No hnswlib-rs, no C/C++ dependencies, no FFI.
 ### Quantizer (standalone)
 
 ```rust
-use turboquant::{TurboQuantCodebook, TurboQuantConfig};
+use tqvec::{TurboQuantCodebook, TurboQuantConfig};
 
 // Create codebook (precomputes rotation matrix + Lloyd-Max centroids)
 let config = TurboQuantConfig { dim: 512, bits: 4, seed: 42 };
@@ -116,7 +117,7 @@ let dist = codebook.adc_distance(&table, &compressed);  // squared L2 on unit ve
 ### Index (HNSW + quantizer)
 
 ```rust
-use turboquant::{TurboIndex, TurboIndexConfig, Distance};
+use tqvec::{TurboIndex, TurboIndexConfig, Distance};
 
 // Create index
 let config = TurboIndexConfig {
@@ -154,7 +155,7 @@ pub enum Distance {
 /// A single search result.
 pub struct SearchResult<K> {
     pub key: K,
-    pub distance: f32,
+    pub distance: f64,  // f64 for consistency with ADC internals
 }
 ```
 
@@ -320,7 +321,7 @@ Reports:
 
 ## File Origins
 
-| turboquant file | Source | Changes |
+| tqvec file | Source | Changes |
 |----------------|--------|---------|
 | `src/quantize.rs` | `repotoire-cli/src/quantize/turbo_quant.rs` | Remove serde unconditional derive, add cfg_attr, add multi-bitwidth |
 | `src/codebook.rs` | New | Hardcoded Lloyd-Max tables for 2/3/4/8-bit |
