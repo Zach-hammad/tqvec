@@ -177,8 +177,7 @@ impl TurboQuantCodebook {
         assert_eq!(query.len(), self.dim);
         let norm: f64 = query.iter().map(|v| v * v).sum::<f64>().sqrt();
         let inv_norm = if norm > 0.0 { 1.0 / norm } else { 1.0 };
-        let q_vec =
-            nalgebra::DVector::from_iterator(self.dim, query.iter().map(|v| v * inv_norm));
+        let q_vec = nalgebra::DVector::from_iterator(self.dim, query.iter().map(|v| v * inv_norm));
         let q_rot = &self.rotation * &q_vec;
         let mut table = Vec::with_capacity(self.dim * self.num_levels);
         for j in 0..self.dim {

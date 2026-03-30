@@ -122,8 +122,7 @@ mod tests {
                     .map(|_| {
                         let u1: f64 = rng.random();
                         let u2: f64 = rng.random();
-                        (-2.0 * (1.0 - u1).ln()).sqrt()
-                            * (2.0 * std::f64::consts::PI * u2).cos()
+                        (-2.0 * (1.0 - u1).ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
                     })
                     .collect()
             })

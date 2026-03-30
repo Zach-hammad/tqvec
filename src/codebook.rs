@@ -8,14 +8,13 @@ const CENTROIDS_2BIT: &[f64] = &[-1.510, -0.4528, 0.4528, 1.510];
 
 /// Standard N(0,1) Lloyd-Max centroids for 3-bit (8 levels).
 const CENTROIDS_3BIT: &[f64] = &[
-    -1.748, -1.050, -0.5006, -0.08942,
-     0.08942, 0.5006, 1.050, 1.748,
+    -1.748, -1.050, -0.5006, -0.08942, 0.08942, 0.5006, 1.050, 1.748,
 ];
 
 /// Standard N(0,1) Lloyd-Max centroids for 4-bit (16 levels).
 const CENTROIDS_4BIT: &[f64] = &[
-    -2.733, -2.069, -1.618, -1.256, -0.9424, -0.6568, -0.3882, -0.1284,
-     0.1284, 0.3882, 0.6568, 0.9424, 1.256, 1.618, 2.069, 2.733,
+    -2.733, -2.069, -1.618, -1.256, -0.9424, -0.6568, -0.3882, -0.1284, 0.1284, 0.3882, 0.6568,
+    0.9424, 1.256, 1.618, 2.069, 2.733,
 ];
 
 /// Get Lloyd-Max codebook (centroids + decision boundaries) for the given dimension and bit-width.
@@ -80,8 +79,16 @@ fn compute_codebook_iterative(dim: usize, bits: usize) -> (Vec<f64>, Vec<f64>) {
         // Update centroids (conditional expectations)
         let mut new_centroids = Vec::with_capacity(num_levels);
         for k in 0..num_levels {
-            let lo = if k == 0 { -6.0 * sigma } else { boundaries[k - 1] };
-            let hi = if k == num_levels - 1 { 6.0 * sigma } else { boundaries[k] };
+            let lo = if k == 0 {
+                -6.0 * sigma
+            } else {
+                boundaries[k - 1]
+            };
+            let hi = if k == num_levels - 1 {
+                6.0 * sigma
+            } else {
+                boundaries[k]
+            };
 
             let numerator = integrate(lo, hi, &|x| x * pdf(x));
             let denominator = integrate(lo, hi, &pdf);
@@ -133,7 +140,9 @@ mod tests {
                 assert!(
                     (c[i] + c[n - 1 - i]).abs() < 1e-6,
                     "bits={bits}: c[{i}]={} + c[{}]={} != 0",
-                    c[i], n - 1 - i, c[n - 1 - i]
+                    c[i],
+                    n - 1 - i,
+                    c[n - 1 - i]
                 );
             }
         }
@@ -143,8 +152,12 @@ mod tests {
     fn test_centroids_sorted() {
         for bits in [2, 3, 4] {
             let (c, b) = lloyd_max_codebook(128, bits);
-            for w in c.windows(2) { assert!(w[0] < w[1]); }
-            for w in b.windows(2) { assert!(w[0] < w[1]); }
+            for w in c.windows(2) {
+                assert!(w[0] < w[1]);
+            }
+            for w in b.windows(2) {
+                assert!(w[0] < w[1]);
+            }
         }
     }
 
@@ -154,7 +167,9 @@ mod tests {
         assert_eq!(c.len(), 256);
         assert_eq!(b.len(), 255);
         // Should be sorted
-        for w in c.windows(2) { assert!(w[0] < w[1]); }
+        for w in c.windows(2) {
+            assert!(w[0] < w[1]);
+        }
         // Should be roughly symmetric
         let mid = c.len() / 2;
         assert!((c[mid - 1] + c[mid]).abs() < 0.01);

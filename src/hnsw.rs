@@ -3,21 +3,22 @@
 //! Hierarchical Navigable Small World graph for approximate nearest neighbor search.
 //! Uses ADC (Asymmetric Distance Computation) via TurboQuant for compressed distance calculations.
 
-use crate::quantize::{QuantizedVector, TurboQuantCodebook, DistanceTable};
+use crate::quantize::{DistanceTable, QuantizedVector, TurboQuantCodebook};
 
 /// A single node in the HNSW graph.
 pub(crate) struct HnswNode {
     pub vector: QuantizedVector,
     pub neighbors: Vec<Vec<u32>>, // neighbors[layer] = vec of node IDs
+    #[allow(dead_code)]
     pub max_layer: usize,
 }
 
 /// HNSW graph configuration.
 pub(crate) struct HnswConfig {
-    pub m: usize,              // max neighbors per layer
-    pub m_max0: usize,         // max neighbors at layer 0 (2*m)
+    pub m: usize,      // max neighbors per layer
+    pub m_max0: usize, // max neighbors at layer 0 (2*m)
     pub ef_construction: usize,
-    pub ml: f64,               // 1/ln(m)
+    pub ml: f64, // 1/ln(m)
 }
 
 /// The HNSW graph.
@@ -94,12 +95,12 @@ impl HnswGraph {
         impl Eq for Candidate {}
         impl PartialOrd for Candidate {
             fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-                other.0.partial_cmp(&self.0) // min-heap by distance
+                Some(self.cmp(other))
             }
         }
         impl Ord for Candidate {
             fn cmp(&self, other: &Self) -> Ordering {
-                self.partial_cmp(other).unwrap_or(Ordering::Equal)
+                other.0.partial_cmp(&self.0).unwrap_or(Ordering::Equal) // min-heap by distance
             }
         }
 
@@ -130,8 +131,7 @@ impl HnswGraph {
                 }
                 visited.insert(neighbor);
 
-                let n_dist =
-                    codebook.adc_distance(table, &self.nodes[neighbor as usize].vector);
+                let n_dist = codebook.adc_distance(table, &self.nodes[neighbor as usize].vector);
 
                 if results.len() < ef {
                     results.push((neighbor, n_dist));
@@ -140,11 +140,7 @@ impl HnswGraph {
                     let worst_idx = results
                         .iter()
                         .enumerate()
-                        .max_by(|a, b| {
-                            a.1 .1
-                                .partial_cmp(&b.1 .1)
-                                .unwrap_or(Ordering::Equal)
-                        })
+                        .max_by(|a, b| a.1 .1.partial_cmp(&b.1 .1).unwrap_or(Ordering::Equal))
                         .map(|(i, _)| i);
                     if let Some(wi) = worst_idx {
                         if n_dist < results[wi].1 {
@@ -215,8 +211,7 @@ impl HnswGraph {
             };
 
             // Select M closest
-            let selected: Vec<u32> =
-                neighbors.iter().take(m_max).map(|(id, _)| *id).collect();
+            let selected: Vec<u32> = neighbors.iter().take(m_max).map(|(id, _)| *id).collect();
 
             // Add edges: node_id → selected
             self.nodes[node_id as usize].neighbors[layer] = selected.clone();
@@ -358,7 +353,7 @@ mod tests {
         let results = graph.search(&vecs[0], &cb, 10, 100);
         assert_eq!(results.len(), 10);
         assert_eq!(results[0].0, 0); // nearest should be itself
-        // Results should be sorted by distance
+                                     // Results should be sorted by distance
         for w in results.windows(2) {
             assert!(w[0].1 <= w[1].1);
         }
