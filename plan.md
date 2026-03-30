@@ -928,7 +928,7 @@ impl<K: Hash + Eq + Clone> TurboIndex<K> {
         let results = self.graph.search(query, &self.codebook, k, self.config.ef_search);
         results.into_iter().map(|(id, dist)| {
             let cos_dist = match self.config.distance {
-                Distance::Cosine => 1.0 - dist / 2.0, // convert squared L2 to cosine sim
+                Distance::Cosine => dist / 2.0, // squared L2 on unit vecs: dist/2 = 1 - cos(a,b)
                 Distance::L2 => dist,
             };
             SearchResult {
