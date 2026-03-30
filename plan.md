@@ -181,7 +181,7 @@ pub struct TurboIndex<K> {
     _phantom: std::marker::PhantomData<K>,
 }
 
-impl<K: std::hash::Hash + Eq + Clone + Send + Sync> TurboIndex<K> {
+impl<K: std::hash::Hash + Eq + Clone> TurboIndex<K> {
     pub fn new(_config: TurboIndexConfig) -> Self {
         Self { _phantom: std::marker::PhantomData }
     }
@@ -810,7 +810,7 @@ mod tests {
         let vecs: Vec<Vec<f64>> = (0..100).map(|_| random_vec(&mut rng, 32)).collect();
         for v in &vecs {
             let qv = cb.quantize(v);
-            graph.insert(qv, &cb, &mut rng);
+            graph.insert(qv, v, &cb, &mut rng);
         }
 
         // Search for the first vector — should find itself as nearest
@@ -889,7 +889,7 @@ impl Default for TurboIndexConfig {
 }
 
 /// Quantized HNSW index with user key mapping.
-pub struct TurboIndex<K: Hash + Eq + Clone + Send + Sync> {
+pub struct TurboIndex<K: Hash + Eq + Clone> {
     graph: HnswGraph,
     codebook: TurboQuantCodebook,
     config: TurboIndexConfig,
@@ -898,7 +898,7 @@ pub struct TurboIndex<K: Hash + Eq + Clone + Send + Sync> {
     rng: ChaCha8Rng,
 }
 
-impl<K: Hash + Eq + Clone + Send + Sync> TurboIndex<K> {
+impl<K: Hash + Eq + Clone> TurboIndex<K> {
     pub fn new(config: TurboIndexConfig) -> Self {
         let codebook = TurboQuantCodebook::new(TurboQuantConfig {
             dim: config.dim,
